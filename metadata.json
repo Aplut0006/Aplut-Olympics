@@ -1,0 +1,6 @@
+{
+  "name": "100m Olympic Sprint",
+  "description": "An immersive 3D 100-meter sprint game where you compete against CPU runners. Choose your country, tap or click as fast as possible to accelerate, and aim for the 9.58 seconds World Record in a packed Olympic stadium.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
