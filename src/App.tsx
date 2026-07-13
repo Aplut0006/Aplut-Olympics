@@ -152,7 +152,9 @@ export default function App() {
       if (!isStartKey) return;
 
       if (gameState === 'COUNTDOWN' || gameState === 'WARM_UP') {
-        triggerFoulStart();
+        if (gameMode !== 'LONG_JUMP') {
+          triggerFoulStart();
+        }
         return;
       }
 
@@ -352,6 +354,17 @@ export default function App() {
     setIsUserTakeoff(false);
     setLockedAngle(null);
     setAngleSweep(0);
+
+    if (gameMode === 'LONG_JUMP') {
+      // Direct jump start for Long Jump mode (no 3-2-1 countdown, no foul start)
+      setGameState('RACING');
+      setCameraMode('CHASE'); // Reset camera to action chase cam
+      if (soundEnabled) {
+        sound.startCrowdCheer();
+        sound.setCrowdIntensity(0.5);
+      }
+      return;
+    }
 
     setGameState('COUNTDOWN');
     setCountdown('3');

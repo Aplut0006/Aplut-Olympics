@@ -714,7 +714,8 @@ export default function GameCanvas({
     sceneRef.current = scene;
 
     const spawnSandParticles = (x: number, z: number) => {
-      const particleCount = 20;
+      // 1. Spawn a high number of particles with high-speed forward spray
+      const particleCount = 45;
       const particles: THREE.Mesh[] = [];
       const particleGeo = new THREE.BoxGeometry(0.12, 0.12, 0.12);
       const particleMat = new THREE.MeshBasicMaterial({ color: '#dfcca9' }); // Sandy color
@@ -729,24 +730,72 @@ export default function GameCanvas({
         particles.push(p);
         
         p.userData = {
-          vx: (Math.random() - 0.5) * 3.0,
-          vy: 2.0 + Math.random() * 3.0,
-          vz: (Math.random() - 0.5) * 3.0,
+          vx: (Math.random() - 0.5) * 4.5, // side-to-side splash
+          vy: 1.5 + Math.random() * 5.5,   // vertical burst
+          vz: -4.0 - Math.random() * 7.0,  // strong forward spray in jump direction (negative Z)
         };
       }
+
+      // 2. Spawn sand displacement craters/heaps at the heels' contact points
+      // These represent the sand shifting and piling up upon impact!
+      const moundGeo = new THREE.SphereGeometry(0.4, 8, 8);
+      moundGeo.scale(1, 0.12, 1.4); // squashed, elongated ellipsoid
+      const moundMat = new THREE.MeshStandardMaterial({
+        color: '#c2ab87', // darker/disturbed sand
+        roughness: 0.95,
+      });
+
+      // Left heel mound
+      const leftMound = new THREE.Mesh(moundGeo, moundMat);
+      leftMound.position.set(x - 0.28, 0.01, z - 0.2); // slightly ahead/behind contact
+      leftMound.scale.set(0.1, 0.1, 0.1); // start small for growth effect
+      scene.add(leftMound);
+
+      // Right heel mound
+      const rightMound = new THREE.Mesh(moundGeo, moundMat);
+      rightMound.position.set(x + 0.28, 0.01, z - 0.2);
+      rightMound.scale.set(0.1, 0.1, 0.1);
+      scene.add(rightMound);
+
+      // Main central impact dip/crater
+      const craterGeo = new THREE.SphereGeometry(0.6, 8, 8);
+      craterGeo.scale(1, 0.04, 1.1);
+      const craterMat = new THREE.MeshStandardMaterial({
+        color: '#bda37a', // deeper crater shadow color
+        roughness: 0.98,
+      });
+      const crater = new THREE.Mesh(craterGeo, craterMat);
+      crater.position.set(x, 0.012, z + 0.1);
+      crater.scale.set(0.1, 0.1, 0.1);
+      scene.add(crater);
 
       let ticks = 0;
       const interval = setInterval(() => {
         ticks++;
+        
+        // Animate particles flying and falling with gravity
         particles.forEach((p) => {
           p.position.x += p.userData.vx * 0.035;
           p.position.y += p.userData.vy * 0.035;
           p.position.z += p.userData.vz * 0.035;
           p.userData.vy -= 14.0 * 0.035; // gravity matching physics
-          p.rotation.x += 0.15;
-          p.rotation.y += 0.15;
+          p.rotation.x += 0.18;
+          p.rotation.y += 0.18;
         });
-        if (ticks > 30) {
+
+        // Expand/grow the physical sand mounds to simulate the sand shifting dynamically
+        if (ticks <= 12) {
+          const scale = 0.1 + 0.9 * (ticks / 12);
+          leftMound.scale.set(scale, scale, scale);
+          rightMound.scale.set(scale, scale, scale);
+          crater.scale.set(scale, scale, scale);
+          
+          // Elevate mounds slightly to sit on top of the sand surface
+          leftMound.position.y = 0.02 + 0.04 * (ticks / 12);
+          rightMound.position.y = 0.02 + 0.04 * (ticks / 12);
+        }
+
+        if (ticks > 35) {
           clearInterval(interval);
           particles.forEach((p) => scene.remove(p));
         }
@@ -2004,7 +2053,7 @@ export default function GameCanvas({
 
           } else if (runner.state === 'jumping') {
             // Mid-air takeoff/flight pose
-            // Arms raised up and forward, legs in a dynamic hitch-kick or split-air pose!
+            // Arms raised up and forward, legs in a dynamic, unified forward jump pose!
             const t = runner.userData?.elapsed || 0;
             const tFlight = runner.userData?.tFlight || 1.2;
             const progress = Math.min(1.0, t / tFlight);
@@ -2014,28 +2063,55 @@ export default function GameCanvas({
             torso.rotation.set(-0.12, 0, 0);
             head.rotation.set(0.1, 0, 0);
 
-            // Arms soaring up and forward
-            const armSway = Math.sin(progress * Math.PI) * 0.9;
-            leftUpperArm.rotation.set(-1.2 - armSway, 0, -0.3);
-            leftElbow.rotation.set(-0.15, 0, 0);
-            rightUpperArm.rotation.set(-1.2 - armSway, 0, 0.3);
-            rightElbow.rotation.set(-0.15, 0, 0);
+            if (progress < 0.25) {
+              // Phase 1: Take-off Ascent
+              // One leg leading forward, other leg starting to drive forward
+              leftThigh.rotation.set(-1.1, 0, 0.05);
+              leftKnee.rotation.set(0.2, 0, 0);
+              rightThigh.rotation.set(0.4, 0, -0.05);
+              rightKnee.rotation.set(0.6, 0, 0);
 
-            // Hitch-kick legs! Legs scissor back and forth mid-air, then bring knees up to chest at landing!
-            if (progress < 0.72) {
-              // Mid-air kick cycle
-              const cycleSpeed = t * 18.0;
-              leftThigh.rotation.set(Math.sin(cycleSpeed) * 0.65, 0, 0);
-              leftKnee.rotation.set(0.4 + Math.sin(cycleSpeed) * 0.35, 0, 0);
-              rightThigh.rotation.set(-Math.sin(cycleSpeed) * 0.65, 0, 0);
-              rightKnee.rotation.set(0.4 - Math.sin(cycleSpeed) * 0.35, 0, 0);
+              // Arms swinging high up & forward
+              leftUpperArm.rotation.set(-1.8, 0, -0.15);
+              leftElbow.rotation.set(-0.2, 0, 0);
+              rightUpperArm.rotation.set(-1.4, 0, 0.15);
+              rightElbow.rotation.set(-0.3, 0, 0);
+            } else if (progress < 0.75) {
+              // Phase 2: Sail flight (both legs and hands thrown strongly forward)
+              const sailProgress = (progress - 0.25) / 0.50; // 0 to 1
+              // Thighs reach high forward-up (e.g. -1.4rad)
+              const thighRot = -0.9 - 0.6 * sailProgress; 
+              const kneeRot = 0.4 - 0.3 * sailProgress; // extend legs forward
+
+              leftThigh.rotation.set(thighRot, 0, 0.05);
+              leftKnee.rotation.set(kneeRot, 0, 0);
+              rightThigh.rotation.set(thighRot, 0, -0.05);
+              rightKnee.rotation.set(kneeRot, 0, 0);
+
+              // Both arms reach forward-up
+              const armRot = -1.5 - 0.4 * sailProgress; // reaches -1.9
+              leftUpperArm.rotation.set(armRot, 0, -0.05);
+              leftElbow.rotation.set(-0.1, 0, 0);
+              rightUpperArm.rotation.set(armRot, 0, 0.05);
+              rightElbow.rotation.set(-0.1, 0, 0);
             } else {
-              // Landing preparation: bring both knees forward/up to land in sand!
-              const landInterpolation = Math.min(1.0, (progress - 0.72) * 3.5); // 0 to 1
-              leftThigh.rotation.set(-1.2 * landInterpolation, 0, 0);
-              leftKnee.rotation.set(0.15 * landInterpolation, 0, 0);
-              rightThigh.rotation.set(-1.2 * landInterpolation, 0, 0);
-              rightKnee.rotation.set(0.15 * landInterpolation, 0, 0);
+              // Phase 3: Touchdown preparation
+              // Both thighs pulled high to chest, knees bending slightly, arms throwing backward for leverage
+              const landingProgress = (progress - 0.75) / 0.25; // 0 to 1
+              const thighRot = -1.5 - 0.2 * landingProgress; // reaches -1.7
+              const kneeRot = 0.1 + 0.55 * landingProgress; // bent knee prep
+
+              leftThigh.rotation.set(thighRot, 0, 0.05);
+              leftKnee.rotation.set(kneeRot, 0, 0);
+              rightThigh.rotation.set(thighRot, 0, -0.05);
+              rightKnee.rotation.set(kneeRot, 0, 0);
+
+              // Arms swing down & backward for counterbalance on landing impact
+              const armRot = -1.9 + 1.8 * landingProgress; // swings from forward-up to backward
+              leftUpperArm.rotation.set(armRot, 0, -0.12);
+              leftElbow.rotation.set(-0.25, 0, 0);
+              rightUpperArm.rotation.set(armRot, 0, 0.12);
+              rightElbow.rotation.set(-0.25, 0, 0);
             }
 
           } else if (runner.state === 'foul') {
