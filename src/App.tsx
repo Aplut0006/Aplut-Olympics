@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Trophy, Zap, RefreshCw, Volume2, VolumeX, Shield, Award, User, Compass, Play, Flag, ChevronRight, Activity } from 'lucide-react';
+import { Trophy, Zap, RefreshCw, Volume2, VolumeX, Shield, Award, User, Compass, Play, Flag, ChevronRight, Activity, Home } from 'lucide-react';
 import { GameState, GameMode, Country, Runner, COUNTRIES, WORLD_RECORD, LONG_JUMP_WORLD_RECORD, GAME_MIN_TIME } from './types';
 import GameCanvas from './components/GameCanvas';
 import sound from './utils/sound';
@@ -19,6 +19,7 @@ export default function App() {
   const [countdown, setCountdown] = useState<string | number>('');
   const [tapStrength, setTapStrength] = useState(0); // rolling average step/s rate
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [lastTappedFoot, setLastTappedFoot] = useState<'left' | 'right' | null>(null);
   const [cameraMode, setCameraMode] = useState<'CHASE' | 'BROADCAST' | 'FINISH' | 'BIRDSEYE'>('CHASE');
   
   // SPRINT Statistics
@@ -248,6 +249,18 @@ export default function App() {
       setCameraMode('BROADCAST');
     } else if (user && user.position >= 85 && cameraMode === 'BROADCAST') {
       setCameraMode('FINISH');
+    }
+  };
+
+  // Handle mobile split-screen foot taps
+  const handleFootTap = (foot: 'left' | 'right') => {
+    if (gameState !== 'RACING') return;
+
+    if (gameMode === 'LONG_JUMP' && isUserTakeoff) {
+      handleLongJumpAction();
+    } else {
+      setLastTappedFoot(foot);
+      registerTap();
     }
   };
 
@@ -497,6 +510,21 @@ export default function App() {
     setCountdown('');
   };
 
+  // Return to the absolute main menu (START_MENU)
+  const returnToHome = () => {
+    clearCountdownTimeouts();
+    sound.stopCrowdCheer();
+    setGameState('START_MENU');
+    setRunners([]);
+    setRaceTime(0);
+    setCountdown('');
+    setIsUserTakeoff(false);
+    setLockedAngle(null);
+    setAngleSweep(0);
+    setTapStrength(0);
+    lastTaps.current = [];
+  };
+
   const restartRace = () => {
     if (userCountry) {
       setupRace(userCountry);
@@ -549,6 +577,19 @@ export default function App() {
                 {gameMode === 'LONG_JUMP' ? `${LONG_JUMP_WORLD_RECORD.toFixed(2)}m` : `${WORLD_RECORD.toFixed(2)}s`}
               </span>
             </div>
+
+            {/* Home Menu Button */}
+            {gameState !== 'START_MENU' && (
+              <button
+                id="home-menu-btn"
+                onClick={returnToHome}
+                className="p-2 rounded-xl bg-red-600/95 border border-red-500/30 text-white hover:bg-red-500 transition shadow-lg flex items-center justify-center cursor-pointer gap-1.5 font-display font-extrabold text-[10px] tracking-wider uppercase px-2.5"
+                title="Return to Main Menu"
+              >
+                <Home className="w-3.5 h-3.5" />
+                <span className="hidden xs:inline">Home</span>
+              </button>
+            )}
 
             {/* Sound Toggle */}
             <button
@@ -743,13 +784,33 @@ export default function App() {
             </div>
 
             {/* Alternating foot buttons for mobile tapping */}
-            <div className="absolute bottom-32 left-4 right-4 flex justify-between gap-4 max-w-sm mx-auto pointer-events-none md:hidden">
-              <div className="flex-1 py-4 bg-slate-900/80 border border-blue-500/30 text-blue-400 font-display font-extrabold text-sm uppercase rounded-2xl text-center shadow-lg backdrop-blur">
-                Left foot
-              </div>
-              <div className="flex-1 py-4 bg-slate-900/80 border border-blue-500/30 text-blue-400 font-display font-extrabold text-sm uppercase rounded-2xl text-center shadow-lg backdrop-blur">
-                Right foot
-              </div>
+            <div className="absolute bottom-28 left-4 right-4 flex justify-between gap-4 max-w-sm mx-auto pointer-events-auto md:hidden z-30">
+              <button
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  handleFootTap('left');
+                }}
+                className={`flex-1 py-5 rounded-2xl border font-display font-black text-sm uppercase tracking-wider text-center shadow-2xl transition duration-100 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 ${
+                  lastTappedFoot === 'left'
+                    ? 'bg-yellow-400 border-yellow-300 text-black shadow-[0_0_20px_rgba(250,204,21,0.4)] scale-105'
+                    : 'bg-black/75 border-white/10 text-yellow-400 hover:border-yellow-400/30'
+                }`}
+              >
+                🦶 LEFT STEP
+              </button>
+              <button
+                onPointerDown={(e) => {
+                  e.stopPropagation();
+                  handleFootTap('right');
+                }}
+                className={`flex-1 py-5 rounded-2xl border font-display font-black text-sm uppercase tracking-wider text-center shadow-2xl transition duration-100 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 ${
+                  lastTappedFoot === 'right'
+                    ? 'bg-yellow-400 border-yellow-300 text-black shadow-[0_0_20px_rgba(250,204,21,0.4)] scale-105'
+                    : 'bg-black/75 border-white/10 text-yellow-400 hover:border-yellow-400/30'
+                }`}
+              >
+                🦶 RIGHT STEP
+              </button>
             </div>
           </div>
         )}
@@ -765,9 +826,9 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-30 bg-gradient-to-br from-slate-950 via-slate-900 to-black flex flex-col justify-center items-center px-6"
+            className="absolute inset-0 z-30 bg-gradient-to-br from-slate-950 via-slate-900 to-black flex flex-col justify-start sm:justify-center items-center px-4 sm:px-6 overflow-y-auto py-8 sm:py-12"
           >
-            <div className="w-full max-w-lg text-center flex flex-col items-center">
+            <div className="w-full max-w-lg text-center flex flex-col items-center my-auto">
               
               {/* Olympic Ring Accents */}
               <div className="flex gap-1.5 mb-6 opacity-60">
@@ -778,7 +839,7 @@ export default function App() {
                 <div className="w-4 h-4 rounded-full border-2 border-slate-400/40" />
               </div>
 
-              <h1 className="text-5xl md:text-7xl font-display font-black italic tracking-tighter text-white uppercase drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
+              <h1 className="text-4xl xs:text-5xl md:text-7xl font-display font-black italic tracking-tighter text-white uppercase drop-shadow-[0_4px_12px_rgba(0,0,0,0.5)]">
                 {gameMode === 'LONG_JUMP' ? "Long Jump" : "100m Sprint"}
               </h1>
               <p className="text-yellow-400 font-display font-black tracking-widest text-xs md:text-sm uppercase mt-1">
@@ -875,9 +936,9 @@ export default function App() {
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            className="absolute inset-0 z-30 bg-gradient-to-b from-slate-950 to-black flex flex-col justify-center items-center px-4 overflow-y-auto py-10"
+            className="absolute inset-0 z-30 bg-gradient-to-b from-slate-950 to-black flex flex-col justify-start sm:justify-center items-center px-4 overflow-y-auto py-6 sm:py-10"
           >
-            <div className="w-full max-w-3xl flex flex-col items-center">
+            <div className="w-full max-w-3xl flex flex-col items-center my-auto">
               <span className="text-yellow-400 font-display font-black tracking-widest text-xs uppercase mb-1">STAGE 1/2</span>
               <h2 className="text-3xl md:text-5xl font-display font-black italic text-white uppercase tracking-tighter mb-2 text-center">
                 Select Your Country
@@ -1066,23 +1127,25 @@ export default function App() {
               )}
 
               <p className="text-xs font-mono text-slate-400 tracking-wider uppercase mb-6">
-                100m sprint final results
+                {gameMode === 'LONG_JUMP' ? "Men's Long Jump Final Results" : "Men's 100m Sprint Final Results"}
               </p>
 
-              {/* RESULTS LIST */}
-              <div className="w-full flex flex-col gap-2 mb-8">
+              {/* RESULTS LIST - Optimized for Smartphones with Scrollable Bento box */}
+              <div className="w-full max-h-[220px] xs:max-h-[260px] sm:max-h-[380px] overflow-y-auto pr-1 mb-6 flex flex-col gap-2 scrollbar-thin scrollbar-thumb-slate-800 scrollbar-track-transparent">
                 {runners.map((runner) => {
                   const isUser = runner.isUser;
                   const rank = runner.rank || 1;
                   const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : rank === 3 ? '🥉' : null;
                   
-                  // Check WR breakdown
-                  const isWR = (runner.finishTime || 99) <= WORLD_RECORD;
+                  // Check WR breakdown dynamically
+                  const isWR = gameMode === 'LONG_JUMP'
+                    ? !runner.isFoul && (runner.jumpDistance || 0) >= LONG_JUMP_WORLD_RECORD
+                    : (runner.finishTime || 99) <= WORLD_RECORD;
 
                   return (
                     <div
                       key={runner.id}
-                      className={`flex items-center justify-between p-3.5 rounded-2xl border transition duration-150 ${
+                      className={`flex items-center justify-between p-3 rounded-2xl border transition duration-150 ${
                         isUser
                           ? 'bg-yellow-400/15 border-yellow-400/30 text-yellow-400 shadow-[inset_0_1px_3px_rgba(250,204,21,0.15)]'
                           : 'bg-black/60 border-white/5'
@@ -1113,7 +1176,7 @@ export default function App() {
                         </div>
                       </div>
 
-                      {/* Right Block: Badges & Timing */}
+                      {/* Right Block: Badges & Timing / Distance */}
                       <div className="flex items-center gap-3 font-mono">
                         {isWR && (
                           <span className="text-[9px] font-extrabold bg-yellow-400/15 text-yellow-400 border border-yellow-400/30 px-2 py-0.5 rounded-md uppercase tracking-wider animate-pulse flex items-center gap-1">
@@ -1121,12 +1184,25 @@ export default function App() {
                           </span>
                         )}
                         <div className="flex flex-col items-end">
-                          <span className={`text-base font-extrabold tracking-tight ${isUser ? 'text-yellow-400' : 'text-slate-200'}`}>
-                            {(runner.finishTime || 0).toFixed(2)}s
-                          </span>
-                          <span className="text-[9px] text-slate-500">
-                            Rx: +{runner.reactionTime.toFixed(3)}s
-                          </span>
+                          {gameMode === 'LONG_JUMP' ? (
+                            <>
+                              <span className={`text-base font-extrabold tracking-tight ${runner.isFoul ? 'text-red-500' : isUser ? 'text-yellow-400' : 'text-slate-200'}`}>
+                                {runner.isFoul ? 'FOUL' : `${(runner.jumpDistance || 0).toFixed(2)}m`}
+                              </span>
+                              <span className="text-[9px] text-slate-500">
+                                {isUser && lockedAngle !== null ? `Angle: ${lockedAngle.toFixed(1)}°` : runner.isFoul ? 'Foul jump' : 'Valid jump'}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <span className={`text-base font-extrabold tracking-tight ${isUser ? 'text-yellow-400' : 'text-slate-200'}`}>
+                                {(runner.finishTime || 0).toFixed(2)}s
+                              </span>
+                              <span className="text-[9px] text-slate-500">
+                                Rx: +{runner.reactionTime.toFixed(3)}s
+                              </span>
+                            </>
+                          )}
                         </div>
                       </div>
                     </div>
