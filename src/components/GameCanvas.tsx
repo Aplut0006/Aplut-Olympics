@@ -161,8 +161,8 @@ export default function GameCanvas({
       ctx.lineTo(trackStartX + trackWidthVal, canvas.height);
       ctx.stroke();
 
-      // Start line
-      const startY = 3900;
+      // Start line (Z = 0)
+      const startY = 3200;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(trackStartX, startY - 8, trackWidthVal, 16);
 
@@ -174,7 +174,8 @@ export default function GameCanvas({
       ctx.fillText('1', 256, startY + 50);
 
       // Interval markers (10m to 90m)
-      const totalDistPx = startY - 100;
+      const finishY = 640;
+      const totalDistPx = startY - finishY;
       for (let m = 10; m <= 90; m += 10) {
         const y = startY - (m / 100) * totalDistPx;
         // Thin line across track
@@ -218,13 +219,13 @@ export default function GameCanvas({
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
 
-      // Start line (near bottom, say y = 3900)
-      const startY = 3900;
+      // Start line (near bottom, Z = 0)
+      const startY = 3200;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(trackStartX, startY - 4, trackWidth, 8); // White thick line
       
-      // Finish line (near top, say y = 100)
-      const finishY = 100;
+      // Finish line (near top, Z = -100)
+      const finishY = 640;
       ctx.fillStyle = '#ffffff';
       ctx.fillRect(trackStartX, finishY - 6, trackWidth, 12); // Extra thick white line
       
@@ -912,153 +913,150 @@ export default function GameCanvas({
     }
 
     // 2. STADIUM GRANDSTANDS & AUDIENCE
-    // Left and Right spectator stands running along the track
-    const standLength = 140;
-    const standWidth = 25;
-    const standHeight = 15;
-    const stepsCount = 10;
+    // Curved/Round stadium grandstands forming a complete elliptical bowl around the track
+    const buildRoundStadium = () => {
+      const radiusX = 42;
+      const radiusZ = 95;
+      const N = 28; // Number of sections
+      const standLength = 15;
+      const standWidth = 6.5;
+      const standHeight = 4.5;
+      const stepsCount = 5;
 
-    const buildGrandstands = (isLeft: boolean) => {
-      const standsGroup = new THREE.Group();
-      
-      // Structure base (stairs shape built from nested blocks)
-      for (let s = 0; s < stepsCount; s++) {
-        const stepH = (standHeight / stepsCount) * (s + 1);
-        const stepW = standWidth / stepsCount;
-        const geo = new THREE.BoxGeometry(stepW, stepH, standLength);
-        const mat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 });
-        const step = new THREE.Mesh(geo, mat);
-        
-        // Position step relative to stands center
-        const offsetMultiplier = isLeft ? -1 : 1;
-        step.position.set(
-          offsetMultiplier * (20 + s * stepW + stepW/2),
-          stepH / 2,
-          -50
-        );
-        step.receiveShadow = true;
-        step.castShadow = true;
-        standsGroup.add(step);
+      for (let i = 0; i < N; i++) {
+        const theta = (i / N) * Math.PI * 2;
+        const x = Math.sin(theta) * radiusX;
+        const z = -50 + Math.cos(theta) * radiusZ;
 
-        // Add realistic multi-part voxel spectators on each step
-        const spectatorsCount = 35;
-        for (let spect = 0; spect < spectatorsCount; spect++) {
-          const spectator = new THREE.Group();
-          spectator.name = 'spectator';
+        const sectionGroup = new THREE.Group();
+        sectionGroup.position.set(x, 0, z);
+        sectionGroup.rotation.y = Math.atan2(x, z + 50);
 
-          // Body/Torso (Colorful clothes)
-          const torsoGeo = new THREE.BoxGeometry(0.32, 0.38, 0.25);
-          const clothesColors = ['#38bdf8', '#ef4444', '#10b981', '#f59e0b', '#ec4899', '#f8fafc', '#a855f7', '#fb7185', '#22c55e', '#3b82f6'];
-          const clothesColor = clothesColors[Math.floor(Math.random() * clothesColors.length)];
-          const torsoMat = new THREE.MeshLambertMaterial({ color: clothesColor });
-          const torso = new THREE.Mesh(torsoGeo, torsoMat);
-          torso.position.y = 0.19;
-          torso.castShadow = true;
-          spectator.add(torso);
+        // Build 5 stepped levels
+        for (let s = 0; s < stepsCount; s++) {
+          const stepH = (standHeight / stepsCount) * (s + 1);
+          const stepW = standWidth / stepsCount;
+          const geo = new THREE.BoxGeometry(standLength, stepH, stepW);
+          const mat = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.7 });
+          const step = new THREE.Mesh(geo, mat);
 
-          // Head (skin tone)
-          const headGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
-          const skinColors = ['#ffd1a9', '#f1c27d', '#e0ac69', '#c68642', '#8d5524'];
-          const skinColor = skinColors[Math.floor(Math.random() * skinColors.length)];
-          const headMat = new THREE.MeshLambertMaterial({ color: skinColor });
-          const head = new THREE.Mesh(headGeo, headMat);
-          head.position.y = 0.45;
-          head.castShadow = true;
-          spectator.add(head);
+          // In local coordinates: lowest step at front (negative Z), highest step at back (positive Z)
+          step.position.set(0, stepH / 2, (s - (stepsCount - 1) / 2) * stepW);
+          step.receiveShadow = true;
+          step.castShadow = true;
+          sectionGroup.add(step);
 
-          // Hair / Cap
-          const hairGeo = new THREE.BoxGeometry(0.19, 0.06, 0.19);
-          const hairColors = ['#1a1a1a', '#4a3728', '#9a6738', '#f59e0b', '#e2e8f0'];
-          const hairColor = hairColors[Math.floor(Math.random() * hairColors.length)];
-          const hairMat = new THREE.MeshLambertMaterial({ color: hairColor });
-          const hair = new THREE.Mesh(hairGeo, hairMat);
-          hair.position.y = 0.55;
-          spectator.add(hair);
+          // Add spectators on each step
+          const spectatorsPerStep = 3;
+          for (let spect = 0; spect < spectatorsPerStep; spect++) {
+            const spectator = new THREE.Group();
+            spectator.name = 'spectator';
 
-          // Left Arm (Flesh/Shirt sleeve combo - let's make it clothes colored)
-          const armGeo = new THREE.BoxGeometry(0.08, 0.22, 0.08);
-          armGeo.translate(0, 0.11, 0); // pivot at shoulder top
-          const leftArm = new THREE.Mesh(armGeo, torsoMat);
-          leftArm.position.set(-0.2, 0.25, 0);
-          leftArm.castShadow = true;
-          spectator.add(leftArm);
+            // Body/Torso (Colorful clothes)
+            const torsoGeo = new THREE.BoxGeometry(0.32, 0.38, 0.25);
+            const clothesColors = ['#38bdf8', '#ef4444', '#10b981', '#f59e0b', '#ec4899', '#f8fafc', '#a855f7', '#fb7185', '#22c55e', '#3b82f6'];
+            const clothesColor = clothesColors[Math.floor(Math.random() * clothesColors.length)];
+            const torsoMat = new THREE.MeshLambertMaterial({ color: clothesColor });
+            const torso = new THREE.Mesh(torsoGeo, torsoMat);
+            torso.position.y = 0.19;
+            torso.castShadow = true;
+            spectator.add(torso);
 
-          // Big Left Hand
-          const handGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
-          const handMat = new THREE.MeshLambertMaterial({ color: skinColor });
-          const leftHand = new THREE.Mesh(handGeo, handMat);
-          leftHand.position.set(0, 0.22, 0);
-          leftHand.castShadow = true;
-          leftArm.add(leftHand);
+            // Head (skin tone)
+            const headGeo = new THREE.BoxGeometry(0.18, 0.18, 0.18);
+            const skinColors = ['#ffd1a9', '#f1c27d', '#e0ac69', '#c68642', '#8d5524'];
+            const skinColor = skinColors[Math.floor(Math.random() * skinColors.length)];
+            const headMat = new THREE.MeshLambertMaterial({ color: skinColor });
+            const head = new THREE.Mesh(headGeo, headMat);
+            head.position.y = 0.45;
+            head.castShadow = true;
+            spectator.add(head);
 
-          // Right Arm
-          const rightArm = new THREE.Mesh(armGeo, torsoMat);
-          rightArm.position.set(0.2, 0.25, 0);
-          rightArm.castShadow = true;
-          spectator.add(rightArm);
+            // Hair / Cap
+            const hairGeo = new THREE.BoxGeometry(0.19, 0.06, 0.19);
+            const hairColors = ['#1a1a1a', '#4a3728', '#9a6738', '#f59e0b', '#e2e8f0'];
+            const hairColor = hairColors[Math.floor(Math.random() * hairColors.length)];
+            const hairMat = new THREE.MeshLambertMaterial({ color: hairColor });
+            const hair = new THREE.Mesh(hairGeo, hairMat);
+            hair.position.y = 0.55;
+            spectator.add(hair);
 
-          // Big Right Hand
-          const rightHand = new THREE.Mesh(handGeo, handMat);
-          rightHand.position.set(0, 0.22, 0);
-          rightHand.castShadow = true;
-          rightArm.add(rightHand);
+            // Left Arm
+            const armGeo = new THREE.BoxGeometry(0.08, 0.22, 0.08);
+            armGeo.translate(0, 0.11, 0); // pivot at shoulder top
+            const leftArm = new THREE.Mesh(armGeo, torsoMat);
+            leftArm.position.set(-0.2, 0.25, 0);
+            leftArm.castShadow = true;
+            spectator.add(leftArm);
 
-          // 80% chance for a spectator to hold a support flag of one of the competing countries
-          const activeCountries = [userCountry, ...opponents].filter(Boolean) as Country[];
-          if (activeCountries.length > 0 && Math.random() < 0.8) {
-            const supportedCountry = activeCountries[Math.floor(Math.random() * activeCountries.length)];
-            const flagGroup = new THREE.Group();
-            
-            // Flag pole (grey stick)
-            const poleGeo = new THREE.BoxGeometry(0.016, 0.8, 0.016);
-            const poleMat = new THREE.MeshLambertMaterial({ color: '#94a3b8' });
-            const pole = new THREE.Mesh(poleGeo, poleMat);
-            pole.position.set(0, 0.35, 0);
-            pole.castShadow = true;
-            flagGroup.add(pole);
-            
-            // Flag banner
-            const bannerGeo = new THREE.BoxGeometry(0.35, 0.22, 0.012);
-            // Color of the flag is the country's primary color
-            const bannerMat = new THREE.MeshLambertMaterial({ color: supportedCountry.primaryColor });
-            const banner = new THREE.Mesh(bannerGeo, bannerMat);
-            banner.position.set(0.175, 0.62, 0);
-            banner.castShadow = true;
-            flagGroup.add(banner);
+            // Left Hand
+            const handGeo = new THREE.BoxGeometry(0.14, 0.14, 0.14);
+            const handMat = new THREE.MeshLambertMaterial({ color: skinColor });
+            const leftHand = new THREE.Mesh(handGeo, handMat);
+            leftHand.position.set(0, 0.22, 0);
+            leftHand.castShadow = true;
+            leftArm.add(leftHand);
 
-            // Add a small decorative secondary color stripe to represent the flag stripes
-            const stripeGeo = new THREE.BoxGeometry(0.35, 0.07, 0.014);
-            const stripeMat = new THREE.MeshLambertMaterial({ color: supportedCountry.secondaryColor });
-            const stripe = new THREE.Mesh(stripeGeo, stripeMat);
-            stripe.position.set(0.175, 0.62, 0);
-            stripe.castShadow = true;
-            flagGroup.add(stripe);
-            
-            // Position flagGroup relative to rightHand
-            flagGroup.position.set(0, 0.07, 0);
-            rightHand.add(flagGroup);
+            // Right Arm
+            const rightArm = new THREE.Mesh(armGeo, torsoMat);
+            rightArm.position.set(0.2, 0.25, 0);
+            rightArm.castShadow = true;
+            spectator.add(rightArm);
+
+            // Right Hand
+            const rightHand = new THREE.Mesh(handGeo, handMat);
+            rightHand.position.set(0, 0.22, 0);
+            rightHand.castShadow = true;
+            rightArm.add(rightHand);
+
+            // 80% chance for spectator to hold flag
+            const activeCountries = [userCountry, ...opponents].filter(Boolean) as Country[];
+            if (activeCountries.length > 0 && Math.random() < 0.8) {
+              const supportedCountry = activeCountries[Math.floor(Math.random() * activeCountries.length)];
+              const flagGroup = new THREE.Group();
+
+              const poleGeo = new THREE.BoxGeometry(0.016, 0.8, 0.016);
+              const poleMat = new THREE.MeshLambertMaterial({ color: '#94a3b8' });
+              const pole = new THREE.Mesh(poleGeo, poleMat);
+              pole.position.set(0, 0.35, 0);
+              pole.castShadow = true;
+              flagGroup.add(pole);
+
+              const bannerGeo = new THREE.BoxGeometry(0.35, 0.22, 0.012);
+              const bannerMat = new THREE.MeshLambertMaterial({ color: supportedCountry.primaryColor });
+              const banner = new THREE.Mesh(bannerGeo, bannerMat);
+              banner.position.set(0.175, 0.62, 0);
+              banner.castShadow = true;
+              flagGroup.add(banner);
+
+              const stripeGeo = new THREE.BoxGeometry(0.35, 0.07, 0.014);
+              const stripeMat = new THREE.MeshLambertMaterial({ color: supportedCountry.secondaryColor });
+              const stripe = new THREE.Mesh(stripeGeo, stripeMat);
+              stripe.position.set(0.175, 0.62, 0);
+              stripe.castShadow = true;
+              flagGroup.add(stripe);
+
+              flagGroup.position.set(0, 0.07, 0);
+              rightHand.add(flagGroup);
+            }
+
+            const specX = (spect - (spectatorsPerStep - 1) / 2) * (standLength / spectatorsPerStep) + (Math.random() - 0.5) * 0.4;
+            const specZ = (s - (stepsCount - 1) / 2) * stepW + (Math.random() - 0.5) * 0.1;
+            const specY = stepH + 0.3;
+
+            spectator.position.set(specX, specY, specZ);
+            spectator.userData = { baseY: specY };
+
+            sectionGroup.add(spectator);
+            spectatorsRef.current.push(spectator);
           }
-
-          const specZ = -50 + (spect - (spectatorsCount - 1) / 2) * (standLength / spectatorsCount) + (Math.random() - 0.5) * 1.5;
-          const specY = stepH + 0.3;
-          spectator.position.set(
-            offsetMultiplier * (20 + s * stepW + stepW/2),
-            specY,
-            specZ
-          );
-
-          spectator.userData = { baseY: specY };
-
-          standsGroup.add(spectator);
-          spectatorsRef.current.push(spectator);
         }
+        scene.add(sectionGroup);
       }
-      scene.add(standsGroup);
     };
 
-    // Build Left and Right grandstands
-    buildGrandstands(true);
-    buildGrandstands(false);
+    // Build the round elliptical stadium bowl
+    buildRoundStadium();
 
     // 2.5. ADD CAMERAMEN OUTSIDE THE TRACK RECORDING THE RACE
     cameramenRef.current = [];
@@ -1362,10 +1360,12 @@ export default function GameCanvas({
     const postMat = new THREE.MeshStandardMaterial({ color: '#64748b' });
     const postLeft = new THREE.Mesh(postGeo, postMat);
     postLeft.position.set(-9.2, 1.25, -100);
+    postLeft.visible = !isLJMode;
     scene.add(postLeft);
 
     const postRight = postLeft.clone();
     postRight.position.set(9.2, 1.25, -100);
+    postRight.visible = !isLJMode;
     scene.add(postRight);
 
     // Red ribbon split into two meshes (Left half & Right half) meeting in the middle (X = 0)
@@ -1401,6 +1401,7 @@ export default function GameCanvas({
     const ribFull = new THREE.Mesh(ribbonFullGeo, ribbonMat);
     ribFull.position.set(0, 1.1, -100);
     ribFull.castShadow = true;
+    ribFull.visible = !isLJMode;
     scene.add(ribFull);
     ribbonRef.current = ribFull;
 
@@ -1789,10 +1790,20 @@ export default function GameCanvas({
                     generateCpuLongJumpResults(updatedRunners);
                   } else if (elapsed > runner.reactionTime) {
                     // Tap-based running down runway (0 to 35m)
-                    const maxUserSpeed = 12.0;
-                    const targetSpeed = Math.min(maxUserSpeed, activeTap * 1.55);
-                    runner.speed += (targetSpeed - runner.speed) * dt * 4.5;
-                    runner.position += runner.speed * dt;
+                    if (runner.position >= 34.0 || userTakeoffStateRef.current.isUserTakeoff) {
+                      // Lock the runway speed to whatever speed the player was at 34.0m or takeoff
+                      if (!runner.userData) runner.userData = {};
+                      if (runner.userData.lockedRunwaySpeed === undefined) {
+                        runner.userData.lockedRunwaySpeed = runner.speed;
+                      }
+                      runner.speed = runner.userData.lockedRunwaySpeed;
+                      runner.position += runner.speed * dt;
+                    } else {
+                      const maxUserSpeed = 12.0;
+                      const targetSpeed = Math.min(maxUserSpeed, activeTap * 1.55);
+                      runner.speed += (targetSpeed - runner.speed) * dt * 4.5;
+                      runner.position += runner.speed * dt;
+                    }
                   } else {
                     runner.speed = 0;
                   }
@@ -1803,7 +1814,10 @@ export default function GameCanvas({
                       !userTakeoffStateRef.current.hasFlightStarted) {
                     runner.state = 'jumping';
                     runner.takeoffPosition = runner.position;
-                    runner.speed = Math.max(4.5, runner.speed); // Ensure some forward momentum
+                    const takeoffSpeed = (runner.userData && runner.userData.lockedRunwaySpeed !== undefined)
+                      ? runner.userData.lockedRunwaySpeed
+                      : runner.speed;
+                    runner.speed = Math.max(4.5, takeoffSpeed); // Ensure some forward momentum
                     runner.runCycle = 0; // reset for flight elapsed time
                     userTakeoffStateRef.current.hasFlightStarted = true;
                   }

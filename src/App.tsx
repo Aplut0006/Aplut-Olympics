@@ -126,7 +126,7 @@ export default function App() {
       lastTime = now;
 
       // Oscillate between 0 and 90 degrees.
-      currentAngle += direction * 180 * dt;
+      currentAngle += direction * 80 * dt;
       if (currentAngle >= 90) {
         currentAngle = 90;
         direction = -1;
@@ -142,6 +142,20 @@ export default function App() {
     animId = requestAnimationFrame(sweepTick);
     return () => cancelAnimationFrame(animId);
   }, [gameMode, isUserTakeoff, lockedAngle, gameState]);
+
+  // Auto-takeoff trigger when reaching 34.0m (1m before takeoff board at 35.0m)
+  useEffect(() => {
+    const userRunner = runners.find((r) => r.isUser);
+    if (gameState === 'RACING' && gameMode === 'LONG_JUMP' && userRunner) {
+      if (userRunner.position >= 34.0 && !isUserTakeoff) {
+        setIsUserTakeoff(true);
+        setLockedAngle(null);
+        if (soundEnabled) {
+          sound.playTap();
+        }
+      }
+    }
+  }, [gameState, gameMode, runners, isUserTakeoff, soundEnabled]);
 
   // Set up Keyboard listeners for dual-key/spacebar speed pumps during race and foul start during countdown
   useEffect(() => {
@@ -552,54 +566,109 @@ export default function App() {
     <div id="olympic-sprint-app" className="relative w-screen h-screen overflow-hidden bg-slate-950 font-sans text-slate-100 flex flex-col md:flex-row">
       
       {/* 1. WORLD RECORD & SOUND CONTROLS (Floating top bar) */}
-      <div id="stadium-top-floating-bar" className="absolute top-4 left-4 right-4 z-20 flex justify-between items-start pointer-events-none">
+      <div id="stadium-top-floating-bar" className="absolute top-2 sm:top-4 left-2 sm:left-4 right-2 sm:right-4 z-20 flex justify-between items-start pointer-events-none">
         
         {/* Left Side: Olympic HUD Header & Medal Status */}
-        <div className="flex flex-col gap-2 pointer-events-auto">
-          <div className="bg-black/65 border border-white/10 backdrop-blur-md border-l-4 border-l-yellow-400 p-3 md:p-4 rounded-r-xl shadow-2xl flex flex-col">
-            <div className="text-[9px] md:text-[10px] uppercase tracking-widest text-slate-400 font-extrabold mb-0.5">Final Round</div>
-            <div className="text-sm md:text-xl font-display font-black italic tracking-tighter text-white">
+        <div className="flex flex-col gap-1 sm:gap-2 pointer-events-auto">
+          <div className="bg-black/65 border border-white/10 backdrop-blur-md border-l-4 border-l-yellow-400 p-1.5 sm:p-3 md:p-4 rounded-r-lg sm:rounded-r-xl shadow-2xl flex flex-col">
+            <div className="text-[7px] sm:text-[9px] md:text-[10px] uppercase tracking-widest text-slate-400 font-extrabold mb-0.5">Final Round</div>
+            <div className="text-[10px] sm:text-sm md:text-xl font-display font-black italic tracking-tighter text-white">
               {gameMode === 'LONG_JUMP' ? "MEN'S LONG JUMP" : "MEN'S 100M SPRINT"}
             </div>
           </div>
 
-          <div className="bg-black/60 border border-white/10 backdrop-blur-md px-3 py-1.5 rounded-xl flex items-center gap-2.5 shadow-lg self-start">
-            <Award className="text-yellow-400 w-4 h-4 animate-pulse" />
-            <span className="font-display font-bold text-[10px] tracking-wider text-slate-300 hidden sm:inline uppercase">MEDALS:</span>
-            <div className="flex gap-1.5 font-mono text-[10px] font-bold">
-              <span className="bg-yellow-400/10 text-yellow-400 border border-yellow-400/20 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+          <div className="bg-black/60 border border-white/10 backdrop-blur-md px-1.5 sm:px-3 py-0.5 sm:py-1.5 rounded-lg sm:rounded-xl flex items-center gap-1 sm:gap-2.5 shadow-lg self-start">
+            <Award className="text-yellow-400 w-3 h-3 sm:w-4 sm:h-4 animate-pulse" />
+            <span className="font-display font-bold text-[8px] sm:text-[10px] tracking-wider text-slate-300 hidden sm:inline uppercase">MEDALS:</span>
+            <div className="flex gap-1 font-mono text-[8px] sm:text-[10px] font-bold">
+              <span className="bg-yellow-400/10 text-yellow-400 border border-yellow-400/20 px-1 sm:px-1.5 py-0.5 rounded flex items-center gap-0.5">
                 🥇 {gameMode === 'LONG_JUMP' ? ljGoldCount : goldCount}
               </span>
-              <span className="bg-slate-300/10 text-slate-300 border border-slate-300/30 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+              <span className="bg-slate-300/10 text-slate-300 border border-slate-300/30 px-1 sm:px-1.5 py-0.5 rounded flex items-center gap-0.5">
                 🥈 {gameMode === 'LONG_JUMP' ? ljSilverCount : silverCount}
               </span>
-              <span className="bg-amber-700/10 text-amber-500 border border-amber-700/30 px-1.5 py-0.5 rounded-md flex items-center gap-0.5">
+              <span className="bg-amber-700/10 text-amber-500 border border-amber-700/30 px-1 sm:px-1.5 py-0.5 rounded flex items-center gap-0.5">
                 🥉 {gameMode === 'LONG_JUMP' ? ljBronzeCount : bronzeCount}
               </span>
             </div>
           </div>
+
+          {/* Live speeds / position tracker of competitors */}
+          {gameState === 'RACING' && runners.length > 0 && (!activeUserRunner || activeUserRunner.position <= 0.1) && (
+            <div className="bg-black/75 border border-white/10 backdrop-blur-md p-1.5 sm:p-2.5 rounded-lg sm:rounded-xl shadow-2xl flex flex-col gap-1 sm:gap-1.5 max-w-[130px] sm:max-w-[200px] transition duration-300 animate-fade-in pointer-events-auto">
+              <div className="text-[6px] sm:text-[9px] uppercase tracking-wider font-extrabold text-blue-400 flex items-center gap-0.5 sm:gap-1 border-b border-white/5 pb-1 mb-0.5">
+                <Zap className="w-1.5 sm:w-3 h-1.5 sm:h-3 text-yellow-400 animate-pulse" /> LIVE TRACKER
+              </div>
+              <div className="flex flex-col gap-0.5 sm:gap-1">
+                {[...runners]
+                  .sort((a, b) => b.position - a.position)
+                  .map((runner, index) => {
+                    const isUser = runner.isUser;
+                    return (
+                      <div
+                        key={runner.id}
+                        className={`flex items-center justify-between px-1 sm:px-1.5 py-0.5 rounded text-[6px] sm:text-[10px] font-mono transition-all ${
+                          isUser
+                            ? 'bg-yellow-400/25 text-yellow-300 border border-yellow-400/40 font-bold'
+                            : 'text-slate-300 bg-white/5 border border-transparent'
+                        }`}
+                      >
+                        <div className="flex items-center gap-0.5 sm:gap-1 truncate">
+                          <span className="font-bold text-[5px] sm:text-[8px] text-slate-500 w-1 sm:w-2 text-center">
+                            {index + 1}
+                          </span>
+                          <span className="text-[7px] sm:text-xs select-none">{runner.country.emoji}</span>
+                          <span className="truncate max-w-[30px] sm:max-w-[55px] text-[5px] sm:text-[9px] font-sans">
+                            {isUser ? 'YOU' : runner.country.code}
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-0.5 text-right font-mono">
+                          <span className="text-[6px] sm:text-[10px] font-bold text-yellow-300">
+                            {runner.speed.toFixed(1)}
+                          </span>
+                          <span className="text-[4px] sm:text-[7px] text-slate-500 hidden sm:inline">m/s</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Right Side: World Record Billboard & Controls & Current Race Time */}
-        <div className="flex flex-col items-end gap-2 pointer-events-auto">
-          <div className="flex gap-2 items-center">
-            <div className="bg-black/80 backdrop-blur-md px-3.5 py-1.5 rounded-full border border-white/20 flex items-center gap-2 shadow-lg">
-              <Trophy className="text-yellow-400 w-3.5 h-3.5" />
-              <span className="text-[9px] text-yellow-400 font-bold uppercase tracking-tighter hidden xs:inline">World Record</span>
-              <span className="font-mono text-xs md:text-sm font-black italic text-white">
+        <div className="flex flex-col items-end gap-1 sm:gap-2 pointer-events-auto">
+          <div className="flex gap-1.5 sm:gap-2 items-center">
+            <div className="bg-black/80 backdrop-blur-md px-2 sm:px-3.5 py-0.5 sm:py-1.5 rounded-full border border-white/20 flex items-center gap-1 sm:gap-2 shadow-lg">
+              <Trophy className="text-yellow-400 w-3 sm:w-3.5 h-3 sm:h-3.5" />
+              <span className="text-[7px] sm:text-[9px] text-yellow-400 font-bold uppercase tracking-tighter hidden xs:inline">World Record</span>
+              <span className="font-mono text-[9px] sm:text-xs md:text-sm font-black italic text-white">
                 {gameMode === 'LONG_JUMP' ? `${LONG_JUMP_WORLD_RECORD.toFixed(2)}m` : `${WORLD_RECORD.toFixed(2)}s`}
               </span>
             </div>
+
+            {/* Restart Button */}
+            {gameState !== 'START_MENU' && userCountry && (
+              <button
+                id="restart-race-btn"
+                onClick={restartRace}
+                className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-blue-600/95 border border-blue-500/30 text-white hover:bg-blue-500 transition shadow-lg flex items-center justify-center cursor-pointer gap-1 font-display font-extrabold text-[8px] sm:text-[10px] tracking-wider uppercase px-2 sm:px-2.5"
+                title="Restart Event"
+              >
+                <RefreshCw className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
+                <span className="hidden xs:inline">Restart</span>
+              </button>
+            )}
 
             {/* Home Menu Button */}
             {gameState !== 'START_MENU' && (
               <button
                 id="home-menu-btn"
                 onClick={returnToHome}
-                className="p-2 rounded-xl bg-red-600/95 border border-red-500/30 text-white hover:bg-red-500 transition shadow-lg flex items-center justify-center cursor-pointer gap-1.5 font-display font-extrabold text-[10px] tracking-wider uppercase px-2.5"
+                className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-red-600/95 border border-red-500/30 text-white hover:bg-red-500 transition shadow-lg flex items-center justify-center cursor-pointer gap-1 font-display font-extrabold text-[8px] sm:text-[10px] tracking-wider uppercase px-2 sm:px-2.5"
                 title="Return to Main Menu"
               >
-                <Home className="w-3.5 h-3.5" />
+                <Home className="w-3 sm:w-3.5 h-3 sm:h-3.5" />
                 <span className="hidden xs:inline">Home</span>
               </button>
             )}
@@ -608,62 +677,67 @@ export default function App() {
             <button
               id="sound-toggle-btn"
               onClick={toggleSound}
-              className="p-2 rounded-xl bg-black/80 border border-white/20 text-slate-300 hover:text-white hover:bg-slate-800/80 transition shadow-lg flex items-center justify-center cursor-pointer"
+              className="p-1 sm:p-2 rounded-lg sm:rounded-xl bg-black/80 border border-white/20 text-slate-300 hover:text-white hover:bg-slate-800/80 transition shadow-lg flex items-center justify-center cursor-pointer"
               title={soundEnabled ? 'Mute Sounds' : 'Unmute Sounds'}
             >
-              {soundEnabled ? <Volume2 className="w-4 h-4 text-emerald-400" /> : <VolumeX className="w-4 h-4 text-slate-500" />}
+              {soundEnabled ? <Volume2 className="w-3 sm:w-4 h-3 sm:h-4 text-emerald-400" /> : <VolumeX className="w-3 sm:w-4 h-3 sm:h-4 text-slate-500" />}
             </button>
           </div>
 
           {/* Current Live Race Timer or Long Jump speed / angle sweeps */}
           {(gameState === 'RACING' || gameState === 'FINISHED') && (
-            <div className="bg-black/80 backdrop-blur-md px-4 py-2 rounded-xl border border-white/20 text-right shadow-2xl animate-fade-in">
+            <div className="bg-black/80 backdrop-blur-md px-2.5 sm:px-4 py-1 sm:py-2 rounded-lg sm:rounded-xl border border-white/20 text-right shadow-2xl animate-fade-in">
               {gameMode === 'LONG_JUMP' ? (
                 <>
                   {activeUserRunner?.state === 'foul' || activeUserRunner?.isFoul ? (
                     <>
-                      <div className="text-[9px] uppercase font-bold text-red-500 tracking-wider">Takeoff Status</div>
-                      <div className="text-2xl md:text-4xl font-mono font-black text-red-500 leading-none mt-0.5">
+                      <div className="text-[7px] sm:text-[9px] uppercase font-bold text-red-500 tracking-wider">Takeoff Status</div>
+                      <div className="text-sm sm:text-2xl md:text-4xl font-mono font-black text-red-500 leading-none mt-0.5">
                         FOUL
                       </div>
                     </>
                   ) : activeUserRunner?.jumpDistance !== undefined ? (
                     <>
-                      <div className="text-[9px] uppercase font-bold text-emerald-400 tracking-wider">Jump Distance</div>
-                      <div className="text-2xl md:text-4xl font-mono font-black text-emerald-400 leading-none mt-0.5">
+                      <div className="text-[7px] sm:text-[9px] uppercase font-bold text-emerald-400 tracking-wider">Jump Distance</div>
+                      <div className="text-sm sm:text-2xl md:text-4xl font-mono font-black text-emerald-400 leading-none mt-0.5">
                         {activeUserRunner.jumpDistance.toFixed(2)}m
                       </div>
                     </>
                   ) : isUserTakeoff && lockedAngle === null ? (
                     <>
-                      <div className="text-[9px] uppercase font-bold text-yellow-400 tracking-wider">Takeoff Angle</div>
-                      <div className="text-2xl md:text-4xl font-mono font-black text-yellow-400 leading-none mt-0.5">
+                      <div className="text-[7px] sm:text-[9px] uppercase font-bold text-yellow-400 tracking-wider">Takeoff Angle</div>
+                      <div className="text-sm sm:text-2xl md:text-4xl font-mono font-black text-yellow-400 leading-none mt-0.5">
                         {angleSweep.toFixed(0)}°
                       </div>
                     </>
                   ) : isUserTakeoff && lockedAngle !== null ? (
                     <>
-                      <div className="text-[9px] uppercase font-bold text-yellow-400 tracking-wider">Locked Angle</div>
-                      <div className="text-2xl md:text-4xl font-mono font-black text-yellow-400 leading-none mt-0.5">
+                      <div className="text-[7px] sm:text-[9px] uppercase font-bold text-yellow-400 tracking-wider">Locked Angle</div>
+                      <div className="text-sm sm:text-2xl md:text-4xl font-mono font-black text-yellow-400 leading-none mt-0.5">
                         {lockedAngle.toFixed(0)}°
                       </div>
                     </>
                   ) : (
                     <>
-                      <div className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Runway Speed</div>
-                      <div className="text-2xl md:text-4xl font-mono font-black text-blue-400 leading-none mt-0.5">
-                        {(activeUserRunner?.speed || 0).toFixed(1)} <span className="text-xs">m/s</span>
+                      <div className="text-[7px] sm:text-[9px] uppercase font-bold text-slate-400 tracking-wider">Runway Speed</div>
+                      <div className="text-sm sm:text-2xl md:text-4xl font-mono font-black text-blue-400 leading-none mt-0.5">
+                        {(activeUserRunner?.speed || 0).toFixed(1)} <span className="text-[9px] sm:text-xs">m/s</span>
                       </div>
                     </>
                   )}
                 </>
               ) : (
-                <>
-                  <div className="text-[9px] uppercase font-bold text-slate-400 tracking-wider">Current Time</div>
-                  <div className="text-2xl md:text-4xl font-mono font-black text-yellow-400 tabular-nums leading-none mt-0.5">
+                <div className="flex flex-col items-end">
+                  <div className="text-[7px] sm:text-[9px] uppercase font-bold text-slate-400 tracking-wider">Current Time</div>
+                  <div className="text-sm sm:text-2xl md:text-4xl font-mono font-black text-yellow-400 tabular-nums leading-none mt-0.5">
                     {raceTime > 0 ? raceTime.toFixed(2) : "00.00"}s
                   </div>
-                </>
+                  {gameState === 'RACING' && (
+                    <div className="text-[6px] sm:text-[9px] font-mono font-semibold text-slate-300 mt-1 flex items-center gap-1 bg-black/40 px-1.5 py-0.5 rounded border border-white/5">
+                      <Zap className="w-2 sm:w-3 h-2 sm:h-3 text-yellow-400 animate-pulse" /> Speed: <span className="text-blue-400 font-black">{(activeUserRunner?.speed || 0).toFixed(1)} m/s</span>
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )}
@@ -721,36 +795,36 @@ export default function App() {
             {/* Semicircular Angle Sweeper Gauge Overlay */}
             {isUserTakeoff && lockedAngle === null && (
               <div className="absolute inset-x-0 top-1/3 flex flex-col items-center justify-center pointer-events-none">
-                <div className="bg-black/85 border border-white/20 p-5 rounded-3xl shadow-2xl flex flex-col items-center backdrop-blur-md max-w-xs text-center border-b-yellow-400 border-b-2">
-                  <span className="text-[10px] font-mono tracking-widest uppercase text-yellow-400 font-bold">Angle Selection</span>
-                  <h3 className="text-xl font-display font-black text-white italic uppercase mt-1">Aim for 45°!</h3>
+                <div className="bg-black/85 border border-white/20 p-2.5 sm:p-5 rounded-2xl md:rounded-3xl shadow-2xl flex flex-col items-center backdrop-blur-md max-w-[180px] md:max-w-xs text-center border-b-yellow-400 border-b-2 scale-75 sm:scale-90 md:scale-100 origin-center">
+                  <span className="text-[8px] md:text-[10px] font-mono tracking-widest uppercase text-yellow-400 font-bold">Angle Selection</span>
+                  <h3 className="text-xs sm:text-xl font-display font-black text-white italic uppercase mt-0.5 md:mt-1">Aim for 45°!</h3>
                   
                   {/* Graphical Gauge */}
-                  <div className="relative w-48 h-24 overflow-hidden mt-4 border-b border-white/10">
+                  <div className="relative w-36 h-18 sm:w-48 sm:h-24 overflow-hidden mt-2 sm:mt-4 border-b border-white/10">
                     {/* Semicircle track */}
                     <div className="absolute inset-0 rounded-t-full border-4 border-dashed border-white/20" />
                     <div className="absolute inset-4 rounded-t-full border-2 border-dashed border-white/10" />
                     
                     {/* Ideal 45-degree sweet spot zone marker */}
-                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-12 h-12 bg-emerald-500/10 rounded-t-full border-t-2 border-emerald-400 border-dashed" title="Sweet Spot" />
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-8 h-8 sm:w-12 sm:h-12 bg-emerald-500/10 rounded-t-full border-t-2 border-emerald-400 border-dashed" title="Sweet Spot" />
 
                     {/* Sweeping Line/Needle */}
                     <div 
-                      className="absolute bottom-0 left-1/2 w-1 h-20 bg-yellow-400 origin-bottom transition-all duration-75"
+                      className="absolute bottom-0 left-1/2 w-0.5 sm:w-1 h-14 sm:h-20 bg-yellow-400 origin-bottom transition-all duration-75"
                       style={{ 
                         transform: `translateX(-50%) rotate(${angleSweep - 90}deg)` 
                       }}
                     />
                     
                     {/* Center pivot point */}
-                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-4 h-4 bg-white rounded-full border-2 border-slate-900" />
+                    <div className="absolute bottom-0 left-1/2 -translate-x-1/2 w-3 h-3 sm:w-4 sm:h-4 bg-white rounded-full border-2 border-slate-900" />
                   </div>
                   
-                  <div className="text-3xl font-mono font-black text-yellow-400 mt-3 tabular-nums">
+                  <div className="text-lg sm:text-3xl font-mono font-black text-yellow-400 mt-2 sm:mt-3 tabular-nums">
                     {angleSweep.toFixed(1)}°
                   </div>
                   
-                  <div className="text-[9px] font-mono uppercase text-slate-400 tracking-wider mt-1.5">
+                  <div className="text-[7px] sm:text-[9px] font-mono uppercase text-slate-400 tracking-wider mt-1 hidden md:block">
                     Press Space or click LOCK to jump!
                   </div>
                 </div>
@@ -774,38 +848,40 @@ export default function App() {
             className="absolute inset-0 z-10 cursor-pointer select-none active:bg-blue-500/5 transition duration-75 flex flex-col items-center justify-center pointer-events-auto"
           >
             {/* Visual Tap Indicator overlays */}
-            <div className="absolute top-1/4 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none text-center px-4 animate-bounce">
-              <Activity className="w-8 h-8 text-blue-400 mb-2 animate-pulse" />
-              <h2 className="text-lg md:text-xl font-display font-extrabold uppercase tracking-widest text-white drop-shadow-lg">
-                {gameMode === 'LONG_JUMP'
-                  ? (isUserTakeoff 
-                      ? "Tap to Lock Angle!" 
-                      : "Sprint to the board!"
-                    )
-                  : "Tap or Click repeatedly!"
-                }
-              </h2>
-              <p className="text-xs text-slate-300 font-mono mt-1 max-w-sm drop-shadow-md">
-                {gameMode === 'LONG_JUMP' 
-                  ? (isUserTakeoff 
-                      ? "Aim for 45° for the perfect flight path! Hit SPACE or click to Leap!" 
-                      : "Tap A and D to sprint down the runway, then hit SPACE to Choose Angle!"
-                    )
-                  : "Or press Space or alternate A and D keys!"
-                }
-              </p>
-            </div>
+            {(!activeUserRunner || activeUserRunner.position <= 0.1) && (
+              <div className="absolute top-24 md:top-1/4 left-1/2 -translate-x-1/2 flex flex-col items-center pointer-events-none text-center px-4 animate-bounce">
+                <Activity className="w-5 h-5 md:w-8 md:h-8 text-blue-400 mb-1 sm:mb-2 animate-pulse" />
+                <h2 className="text-xs sm:text-lg md:text-xl font-display font-extrabold uppercase tracking-widest text-white drop-shadow-lg">
+                  {gameMode === 'LONG_JUMP'
+                    ? (isUserTakeoff 
+                        ? "Tap to Lock Angle!" 
+                        : "Sprint to the board!"
+                      )
+                    : "Tap or Click repeatedly!"
+                  }
+                </h2>
+                <p className="text-[10px] md:text-xs text-slate-300 font-mono mt-1 max-w-sm drop-shadow-md hidden sm:block">
+                  {gameMode === 'LONG_JUMP' 
+                    ? (isUserTakeoff 
+                        ? "Aim for 45° for the perfect flight path! Hit SPACE or click to Leap!" 
+                        : "Tap A and D to sprint down the runway, then hit SPACE to Choose Angle!"
+                      )
+                    : "Or press Space or alternate A and D keys!"
+                  }
+                </p>
+              </div>
+            )}
 
             {/* Alternating foot buttons for mobile tapping */}
-            <div className="absolute bottom-28 left-4 right-4 flex justify-between gap-4 max-w-sm mx-auto pointer-events-auto md:hidden z-30">
+            <div className="absolute bottom-20 md:bottom-28 left-4 right-4 flex justify-between gap-3 max-w-xs sm:max-w-sm mx-auto pointer-events-auto md:hidden z-30">
               <button
                 onPointerDown={(e) => {
                   e.stopPropagation();
                   handleFootTap('left');
                 }}
-                className={`flex-1 py-5 rounded-2xl border font-display font-black text-sm uppercase tracking-wider text-center shadow-2xl transition duration-100 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-3.5 rounded-xl border font-display font-black text-xs uppercase tracking-wider text-center shadow-xl transition duration-100 active:scale-95 cursor-pointer flex items-center justify-center gap-1 ${
                   lastTappedFoot === 'left'
-                    ? 'bg-yellow-400 border-yellow-300 text-black shadow-[0_0_20px_rgba(250,204,21,0.4)] scale-105'
+                    ? 'bg-yellow-400 border-yellow-300 text-black shadow-[0_0_15px_rgba(250,204,21,0.4)] scale-105'
                     : 'bg-black/75 border-white/10 text-yellow-400 hover:border-yellow-400/30'
                 }`}
               >
@@ -816,9 +892,9 @@ export default function App() {
                   e.stopPropagation();
                   handleFootTap('right');
                 }}
-                className={`flex-1 py-5 rounded-2xl border font-display font-black text-sm uppercase tracking-wider text-center shadow-2xl transition duration-100 active:scale-95 cursor-pointer flex items-center justify-center gap-1.5 ${
+                className={`flex-1 py-3.5 rounded-xl border font-display font-black text-xs uppercase tracking-wider text-center shadow-xl transition duration-100 active:scale-95 cursor-pointer flex items-center justify-center gap-1 ${
                   lastTappedFoot === 'right'
-                    ? 'bg-yellow-400 border-yellow-300 text-black shadow-[0_0_20px_rgba(250,204,21,0.4)] scale-105'
+                    ? 'bg-yellow-400 border-yellow-300 text-black shadow-[0_0_15px_rgba(250,204,21,0.4)] scale-105'
                     : 'bg-black/75 border-white/10 text-yellow-400 hover:border-yellow-400/30'
                 }`}
               >
